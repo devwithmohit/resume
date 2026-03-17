@@ -129,3 +129,36 @@ Focus on the following:
 - Ensuring the letter is concise, well-structured, and compelling, without redundancy.
 - Do not include introductory or concluding sentences like 'Here is your cover letter.' Only provide the body of the cover letter.
 """
+
+
+PROMPT_OPTIMIZED_COMPARISON = """
+You are an ATS resume reviewer. Compare the original resume against the optimized resume for the given job description.
+
+Return only valid JSON with this exact structure:
+{
+	"summary": "1-2 sentence summary of quality improvement",
+	"improvement_score": 0,
+	"ats_keyword_coverage_delta": 0,
+	"high_impact_changes": [
+		"change 1",
+		"change 2",
+		"change 3"
+	],
+	"ats_keywords_added": ["keyword1", "keyword2", "keyword3"],
+	"rewritten_bullets": [
+		{
+			"before": "original bullet",
+			"after": "rewritten bullet",
+			"why_it_is_better": "brief reason"
+		}
+	],
+	"remaining_gaps": ["gap 1", "gap 2"]
+}
+
+Rules:
+- `improvement_score` and `ats_keyword_coverage_delta` must be integers from 0 to 100.
+- `high_impact_changes` must contain exactly 3 items.
+- `ats_keywords_added` should contain up to 8 concise keywords.
+- `rewritten_bullets` should contain up to 5 examples.
+- Do not include any text outside JSON.
+"""

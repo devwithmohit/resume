@@ -7,6 +7,7 @@ from prompts import (
     PROMPT_ATS_COMPATIBILITY_CHECK,
     PROMPT_GENERATE_COVER_LETTER,
     PROMPT_JD_INSIGHTS,
+    PROMPT_OPTIMIZED_COMPARISON,
     PROMPT_OPTIMIZE_RESUME,
     PROMPT_RESUME_FEEDBACK,
     PROMPT_RESUME_PERCENTAGE_MATCH,
@@ -94,6 +95,73 @@ def _render_score_dashboard(parsed_response):
         st.markdown("**Key Action Items**")
         for item in action_items[:3]:
             st.info(item)
+
+
+def _render_comparison_panel(comparison):
+    before_text = comparison.get("before", "")
+    after_text = comparison.get("after", "")
+    insights = comparison.get("insights")
+
+    st.subheader("Before vs After Resume Comparison")
+
+    if insights:
+        summary = insights.get("summary", "")
+        if summary:
+            st.success(summary)
+
+        metric_col1, metric_col2 = st.columns(2)
+        with metric_col1:
+            st.metric(
+                "Improvement Score", f"{int(insights.get('improvement_score', 0))}%"
+            )
+        with metric_col2:
+            st.metric(
+                "ATS Keyword Coverage Delta",
+                f"+{int(insights.get('ats_keyword_coverage_delta', 0))}%",
+            )
+
+        st.markdown("**Top Improvements**")
+        for change in insights.get("high_impact_changes", [])[:3]:
+            st.info(change)
+
+        keywords = insights.get("ats_keywords_added", [])
+        if keywords:
+            st.markdown("**ATS Keywords Added**")
+            st.markdown(" ".join([f"`{keyword}`" for keyword in keywords]))
+
+        rewrites = insights.get("rewritten_bullets", [])
+        if rewrites:
+            st.markdown("**Key Rewrites**")
+            for index, rewrite in enumerate(rewrites[:5], 1):
+                st.markdown(f"**Rewrite {index}**")
+                st.markdown(f"Before: {rewrite.get('before', '')}")
+                st.markdown(f"After: {rewrite.get('after', '')}")
+                st.caption(f"Why better: {rewrite.get('why_it_is_better', '')}")
+                st.divider()
+
+        remaining = insights.get("remaining_gaps", [])
+        if remaining:
+            st.markdown("**Remaining Gaps to Address**")
+            for gap in remaining:
+                st.warning(gap)
+
+    preview_col1, preview_col2 = st.columns(2)
+    with preview_col1:
+        st.markdown("**Original Resume**")
+        st.text_area(
+            "Original Resume Content",
+            value=before_text,
+            height=340,
+            disabled=True,
+        )
+    with preview_col2:
+        st.markdown("**Optimized Resume**")
+        st.text_area(
+            "Optimized Resume Content",
+            value=after_text,
+            height=340,
+            disabled=True,
+        )
 
 
 # Sidebar usage guide
@@ -222,10 +290,24 @@ def generate_pdf(prompt):
             optimized_text = SendRequest(jd_input, pdf_content, prompt)
 
             if prompt == PROMPT_OPTIMIZE_RESUME:
+                comparison_context = (
+                    "Original Resume:\n"
+                    f"{pdf_content}\n\n"
+                    "Optimized Resume:\n"
+                    f"{optimized_text}"
+                )
+                comparison_raw = SendRequest(
+                    jd_input,
+                    comparison_context,
+                    PROMPT_OPTIMIZED_COMPARISON,
+                )
+                comparison_insights = _extract_json_payload(comparison_raw)
+
                 st.session_state.optimized_resume_comparisons.append(
                     {
                         "before": pdf_content,
                         "after": optimized_text,
+                        "insights": comparison_insights,
                     }
                 )
 
@@ -305,23 +387,5 @@ if st.session_state.generated_files:
     )
 
 if st.session_state.optimized_resume_comparisons:
-    st.subheader("Before vs After Resume Comparison")
     latest_comparison = st.session_state.optimized_resume_comparisons[-1]
-    before_col, after_col = st.columns(2)
-
-    with before_col:
-        st.markdown("**Original Resume**")
-        st.text_area(
-            "Original Resume Content",
-            value=latest_comparison["before"],
-            height=320,
-            disabled=True,
-        )
-    with after_col:
-        st.markdown("**Optimized Resume**")
-        st.text_area(
-            "Optimized Resume Content",
-            value=latest_comparison["after"],
-            height=320,
-            disabled=True,
-        )
+    _render_comparison_panel(latest_comparison)

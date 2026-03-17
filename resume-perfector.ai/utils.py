@@ -6,6 +6,7 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from fpdf import FPDF
+from fpdf.errors import FPDFException
 from google import genai
 from docx import Document
 import pytesseract
@@ -152,6 +153,54 @@ def ExtractResumeText(file):
     return _extract_text_from_pdf_with_ocr_fallback(file)
 
 
+def _split_long_tokens_for_pdf(pdf, text, max_width):
+    tokens = []
+    for token in text.split(" "):
+        if not token:
+            tokens.append(token)
+            continue
+
+        if pdf.get_string_width(token) <= max_width:
+            tokens.append(token)
+            continue
+
+        chunk = ""
+        for char in token:
+            if pdf.get_string_width(chunk + char) <= max_width:
+                chunk += char
+            else:
+                if chunk:
+                    tokens.append(chunk)
+                chunk = char
+        if chunk:
+            tokens.append(chunk)
+
+    return " ".join(tokens)
+
+
+def _safe_multicell(pdf, line_height, text):
+    effective_width = pdf.w - pdf.l_margin - pdf.r_margin
+    try:
+        pdf.multi_cell(
+            0,
+            line_height,
+            text,
+            align="L",
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
+    except FPDFException:
+        normalized = _split_long_tokens_for_pdf(pdf, text, effective_width)
+        pdf.multi_cell(
+            0,
+            line_height,
+            normalized,
+            align="L",
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
+
+
 def CreatePDF(text, input_filename):
     try:
         logger.info("Creating PDF document | source_name=%s", input_filename)
@@ -171,10 +220,10 @@ def CreatePDF(text, input_filename):
             cleaned_line = line.rstrip()
             if cleaned_line.startswith("#"):
                 pdf.set_font_size(12)
-                pdf.multi_cell(0, 8, cleaned_line.lstrip("#").strip(), align="L")
+                _safe_multicell(pdf, 8, cleaned_line.lstrip("#").strip())
                 pdf.set_font_size(11)
             elif cleaned_line:
-                pdf.multi_cell(0, 7, cleaned_line, align="L")
+                _safe_multicell(pdf, 7, cleaned_line)
             else:
                 pdf.ln(2)
 
@@ -184,7 +233,7 @@ def CreatePDF(text, input_filename):
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as temp_file:
             temp_path = temp_file.name
 
-        pdf.output(temp_path, "F")
+        pdf.output(temp_path)
         logger.info("PDF generation succeeded | temp_path=%s", temp_path)
         return temp_path, download_name
     except Exception:
