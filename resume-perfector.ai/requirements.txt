@@ -2,5 +2,8 @@ streamlit
 google-generativeai
 python-dotenv
 pdf2image
-fpdf
+fpdf2
 PyPDF2
+python-docx
+pytesseract
+streamlit-extras
