@@ -1,6 +1,6 @@
 # UI_UX.md — UI/UX Design Document
 
-🔄 Last updated: Phase 3 (R1-R5) after Phase 1 (A1-A3) and Phase 2 (Feature 1-2) implementation
+🔄 Last updated: Documentation alignment for 6 roadmap features in docs/features.md
 
 ## 1. Current UI Structure
 
@@ -171,3 +171,63 @@ The application is a **single-page Streamlit app** with a wide layout. There is 
 | **Mobile**     | Improved | Button grid is more discoverable than expander-based actions; comparison panels still require vertical scrolling on small screens |
 | **Tablet**     | Adequate | Wide layout works well on tablet-sized screens                                                                                    |
 | **Typography** | Default  | Streamlit manages font scaling; no custom breakpoints or responsive typography                                                    |
+
+---
+
+## 8. Planned UX Extensions (6 New Features)
+
+### 8.1 Job Application Tracker
+
+- New screen area: Application Tracker
+- Primary interactions:
+  - Add application form (company, role, status, dates)
+  - Inline status updates
+  - Follow-up reminder badges
+- Visual pattern: simple multi-column status board (Saved, Applied, Interview, Offer, Rejected)
+
+### 8.2 JD Keyword Gap Auto-Fixer
+
+- New panel below analysis: Missing Keywords and Suggested Rewrites
+- Interaction model:
+  - Expandable suggestion cards
+  - One-click apply into editable optimized draft
+  - Regenerate PDF from accepted edits
+
+### 8.3 ATS Score Trend Dashboard
+
+- New dashboard screen for historical performance
+- Visual components:
+  - Trend chart (score over time)
+  - Filter chips/selectors (company, role, date range)
+  - Best version highlight card
+
+### 8.4 Resume Versioning and Diff View
+
+- New section: Resume Versions
+- Interaction model:
+  - Save snapshot with label
+  - Select any two versions
+  - View highlighted textual diff and restore
+
+### 8.5 One-Click Tailored Application Pack
+
+- New action button: Generate Application Pack
+- Result area:
+  - Progress states per artifact (resume, cover letter, prep notes)
+  - Single ZIP download CTA
+
+### 8.6 Basic User Accounts
+
+- Entry flow:
+  - Login/Signup gate (optional phase)
+  - User profile panel
+- UX impact:
+  - Personalized history and persistent workspace
+  - Data export and account delete options
+
+### 8.7 UX Principles for These Additions
+
+- Keep one primary CTA per section.
+- Prefer progressive disclosure (expanders/cards) for dense AI output.
+- Preserve current fast path for first-time users.
+- Show explicit save state for all persisted actions.

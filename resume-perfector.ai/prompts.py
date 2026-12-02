@@ -162,3 +162,47 @@ Rules:
 - `rewritten_bullets` should contain up to 5 examples.
 - Do not include any text outside JSON.
 """
+
+
+PROMPT_JD_KEYWORD_AUTOFIXER = """
+You are an ATS optimization specialist.
+
+Given the job description and resume content, identify missing keywords and propose rewrite options.
+
+Return only valid JSON with this structure:
+{
+	"missing_keywords": ["keyword1", "keyword2", "keyword3"],
+	"section_suggestions": [
+		{
+			"section": "Experience",
+			"rewrite_options": [
+				{
+					"before": "current bullet",
+					"after": "rewritten bullet with keywords"
+				}
+			]
+		}
+	],
+	"quick_wins": ["win 1", "win 2", "win 3"]
+}
+
+Rules:
+- Return up to 10 missing keywords.
+- Include 1-3 sections in section_suggestions.
+- Include 2-5 rewrite options per section.
+- Do not include any text outside JSON.
+"""
+
+
+PROMPT_INTERVIEW_PREP_NOTES = """
+Create concise interview preparation notes based on the provided job description and optimized resume.
+
+Output in markdown with these sections:
+- Role Summary
+- Likely Interview Questions (8 bullets)
+- Suggested STAR Stories (3 bullets)
+- Technical Revision Checklist (8 bullets)
+- 5 Questions to Ask the Interviewer
+
+Keep the output practical and concise.
+"""

@@ -209,3 +209,41 @@ Reason for this order:
 - Time saved per application (manual baseline vs one-click pack).
 - Reuse rate of version restore/diff.
 - Download rate of application packs.
+
+---
+
+## 6. Implementation Status (Live)
+
+- Feature A (Job Application Tracker): In Progress
+
+  - Completed: SQLite schema initialization, application CRUD foundation, tracker form and status board UI integration.
+  - Remaining: Link generated documents to applications, follow-up reminder highlighting, event logging.
+
+- Feature B (JD Keyword Gap Auto-Fixer): Not Started
+- Feature C (ATS Score Trend Dashboard): Foundation Ready
+
+  - Completed: score_history table and save API in data layer.
+  - Remaining: persist from UI path and render trend charts.
+
+- Feature D (Resume Versioning and Diff View): Foundation Ready
+
+  - Completed: resume_versions table and version listing API; diff utility service created.
+  - Remaining: UI for saving labels, version compare selector, restore actions.
+
+- Feature E (One-Click Tailored Application Pack): Foundation Ready
+
+  - Completed: zip packaging service scaffold.
+  - Remaining: orchestrated generation flow and download CTA.
+
+- Feature F (Basic User Accounts): Not Started (Optional)
+
+---
+
+## 7. Build Reference Docs (Use While Implementing)
+
+- docs/api-contract-and-db-schema.md
+- docs/frontend-backend-db-flow-integration.md
+- docs/user-flow.md
+- docs/tech-stack.md
+
+These documents must be treated as the source of truth while implementing remaining features.

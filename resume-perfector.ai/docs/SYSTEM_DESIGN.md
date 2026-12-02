@@ -1,6 +1,6 @@
 # SYSTEM_DESIGN.md — System Design Document
 
-🔄 Last updated: Phase 3 (R1-R5) after Phase 1 (A1-A3) and Phase 2 (Feature 1-2) implementation
+🔄 Last updated: Documentation alignment for 6 roadmap features in docs/features.md
 
 ## 1. High-Level Architecture
 
@@ -148,6 +148,60 @@ Data Flow:
 | **Language**        | Python 3.11                                             | Ecosystem support for ML/AI libraries                                        |
 
 **Notable absence:** No database, no authentication, no testing framework, no CI/CD pipeline.
+
+---
+
+## 7. Roadmap Architecture (6 New Features)
+
+This section defines how the 6 roadmap features in docs/features.md integrate with the existing Streamlit application.
+
+### 7.1 Job Application Tracker
+
+- Add a local persistence layer using SQLite.
+- New module boundaries:
+  - data/store.py: schema initialization and CRUD queries
+  - views/tracker.py: add/edit forms and Kanban-like status columns
+- Core entities:
+  - applications(company, role, link, status, date_applied, follow_up_date)
+  - documents(application_id, type, filename, created_at)
+  - events(application_id, event_type, event_date, note)
+
+### 7.2 JD Keyword Gap Auto-Fixer
+
+- Add prompt-driven JSON suggestions for missing keywords and rewritten bullets.
+- Parse and stage editable suggestions in session state before final PDF generation.
+- Reuse existing SendRequest() path with a dedicated prompt contract.
+
+### 7.3 ATS Score Trend Dashboard (Persistent)
+
+- Persist score output beyond session using score_history table.
+- Use job hash + resume hash + timestamp to track longitudinal improvements.
+- Add filtered trend charts in UI by company, role, and date range.
+
+### 7.4 Resume Versioning and Diff
+
+- Store snapshots of resume text in a resume_versions table.
+- Build textual diffs using Python difflib for before/after rendering.
+- Provide restore action to promote older snapshot to active draft.
+
+### 7.5 One-Click Tailored Application Pack
+
+- Add orchestration service that generates optimized resume, cover letter, and prep notes.
+- Build a zip artifact with all outputs using Python zipfile.
+- Persist generated artifact metadata in documents table.
+
+### 7.6 Basic User Accounts (Optional)
+
+- Introduce auth provider (Supabase/Firebase) and user-scoped records.
+- Extend all tables with user_id for tenancy.
+- Enforce user context at read/write boundaries in data/store.py.
+
+### 7.7 Cross-Cutting Updates Needed
+
+- Data persistence: move key session-only records to SQLite-backed storage.
+- Contracts: define JSON contracts for new AI prompts and response parsing.
+- Reliability: add retry + parse-fallback where strict JSON is required.
+- Security: phase in user authentication before multi-device sync.
 
 ---
 
