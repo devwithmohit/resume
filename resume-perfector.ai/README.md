@@ -30,7 +30,7 @@
 
 1. **Clone the repository** and navigate to the repository root:
    ```bash
-   git clone https://github.com/shubhamprajapati7748/resume-perfector.ai
+   git clone https://github.com/devwithmohit/resume-perfector.ai
    cd resume-ai
    ```
 
@@ -94,4 +94,4 @@ Distributed under the GNU General Public License v3.0. See [`LICENSE`](LICENSE) 
 
 ## Contact
 
-- Shubham Prajapati - [shubhamprajapati7748@gmail.com](mailto:shubhamprajapati7748@gmail.com)
+- Mohit Singh Rawat - [GitHub](https://github.com/devwithmohit)

@@ -403,7 +403,7 @@ st.sidebar.markdown(
     """
     ---
     <p style="text-align: center; font-size: 12px; color: #888;">
-        <small>Created with ❤️ by <a href="https://www.linkedin.com/in/shubhamprajapati7748/" target="_blank" style="color: #0078D4;">Shubham Prajapati</a></small>
+        <small>Created with ❤️ by <a href="https://github.com/devwithmohit" target="_blank" style="color: #0078D4;">Mohit Singh Rawat</a></small>
     </p>
     """,
     unsafe_allow_html=True,
