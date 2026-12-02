@@ -1,12 +1,12 @@
-import os
-import json
-import io
 import csv
 import hashlib
+import io
+import json
+import os
 from datetime import datetime
+from uuid import uuid4
+
 import streamlit as st
-from streamlit_extras.colored_header import colored_header
-from streamlit_extras.metric_cards import style_metric_cards
 from data import store
 from prompts import (
     PROMPT_ATS_COMPATIBILITY_CHECK,
@@ -14,16 +14,30 @@ from prompts import (
     PROMPT_INTERVIEW_PREP_NOTES,
     PROMPT_JD_INSIGHTS,
     PROMPT_JD_KEYWORD_AUTOFIXER,
-    PROMPT_OPTIMIZED_COMPARISON,
     PROMPT_OPTIMIZE_RESUME,
+    PROMPT_OPTIMIZED_COMPARISON,
     PROMPT_RESUME_FEEDBACK,
     PROMPT_RESUME_PERCENTAGE_MATCH,
     PROMPT_SKILLS_GAP_ANALYSIS,
 )
-from utils import ExtractResumeText, SendRequest, CreatePDF
-from views.tracker import render_tracker
 from services.application_pack import build_application_pack
+from services.baseline_scorer import compute_deterministic_match
+from services.schemas import (
+    validate_autofixer_payload,
+    validate_comparison_payload,
+    validate_score_payload,
+)
 from services.versioning import build_unified_diff
+from streamlit_extras.colored_header import colored_header
+from streamlit_extras.metric_cards import style_metric_cards
+from utils import (
+    DocumentExtractionError,
+    ExtractResumeText,
+    GeminiServiceError,
+    SendRequest,
+    create_pdf_bytes,
+)
+from views.tracker import render_tracker
 
 # Streamlit App Layout Configuration
 st.set_page_config(page_title="ResumePerfector.ai", layout="wide")
@@ -37,33 +51,51 @@ def _initialize_storage():
 
 _initialize_storage()
 
-# App title and description
+# App title and transparent disclosure
 st.title("ResumePerfector.ai")
 st.markdown(
-    "Optimize your resume for ATS with AI-driven insights and personalized feedback!"
+    "Optimize your resume for ATS with deterministic keyword analysis and AI-driven insights."
+)
+st.caption(
+    "Privacy & Scoring Notice: Uploaded resume text and job descriptions are sent to Google's Gemini API for AI processing. "
+    "AI scores are LLM-estimated heuristic alignment scores (not official vendor ATS scores), shown alongside a deterministic lexical baseline."
 )
 
+if os.getenv("STREAMLIT_SHARING_MODE") or os.path.exists("/mount/src"):
+    st.info(
+        "Running on ephemeral cloud storage: please download your generated application packs and export your tracker data regularly."
+    )
+
 # Session-level stores for reusable outputs and generated files
-if "analysis_results" not in st.session_state:
-    st.session_state.analysis_results = []
-if "generated_files" not in st.session_state:
-    st.session_state.generated_files = []
-if "optimized_resume_comparisons" not in st.session_state:
-    st.session_state.optimized_resume_comparisons = []
-if "score_history" not in st.session_state:
-    st.session_state.score_history = []
-if "autofixer_suggestions" not in st.session_state:
-    st.session_state.autofixer_suggestions = None
+_USER_SCOPED_SESSION_DEFAULTS = {
+    "analysis_results": [],
+    "generated_files": [],
+    "optimized_resume_comparisons": [],
+    "score_history": [],
+    "autofixer_suggestions": None,
+    "baseline_match_result": None,
+    "selected_application_id": None,
+    "active_resume_draft": "",
+    "active_draft_source": "",
+    "active_draft_last_saved_at": None,
+}
+
+for _key, _default in _USER_SCOPED_SESSION_DEFAULTS.items():
+    if _key not in st.session_state:
+        st.session_state[_key] = (
+            list(_default) if isinstance(_default, list) else _default
+        )
+
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
-if "selected_application_id" not in st.session_state:
-    st.session_state.selected_application_id = None
-if "active_resume_draft" not in st.session_state:
-    st.session_state.active_resume_draft = ""
-if "active_draft_source" not in st.session_state:
-    st.session_state.active_draft_source = ""
-if "active_draft_last_saved_at" not in st.session_state:
-    st.session_state.active_draft_last_saved_at = None
+if "guest_session_id" not in st.session_state:
+    st.session_state.guest_session_id = f"guest_{uuid4().hex}"
+
+
+def _clear_user_session_state():
+    for key, default in _USER_SCOPED_SESSION_DEFAULTS.items():
+        st.session_state[key] = list(default) if isinstance(default, list) else default
+    st.session_state.guest_session_id = f"guest_{uuid4().hex}"
 
 
 def _text_hash(value):
@@ -73,7 +105,7 @@ def _text_hash(value):
 def _current_user_id():
     if st.session_state.current_user:
         return str(st.session_state.current_user["id"])
-    return None
+    return st.session_state.guest_session_id
 
 
 def _resolve_linked_application_id(show_warning=True):
@@ -112,14 +144,43 @@ def _render_auth_panel():
     st.sidebar.subheader("Account")
 
     if st.session_state.current_user:
-        st.sidebar.success(
-            f"Signed in as {st.session_state.current_user.get('email', 'user')}"
-        )
+        user_email = st.session_state.current_user.get("email", "user")
+        st.sidebar.success(f"Signed in as {user_email}")
         if st.sidebar.button("Sign out", use_container_width=True):
             st.session_state.current_user = None
+            _clear_user_session_state()
             st.rerun()
+
+        export_payload = json.dumps(
+            store.export_user_data(_current_user_id()), indent=2
+        )
+        st.sidebar.download_button(
+            "Export My Data (JSON)",
+            data=export_payload,
+            file_name="resume_perfector_export.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+
+        with st.sidebar.expander("Delete Account & Data"):
+            confirm_account_del = st.checkbox(
+                "Permanently delete my account and saved records",
+                key="confirm_delete_account",
+            )
+            if st.button(
+                "Delete My Account",
+                disabled=not confirm_account_del,
+                use_container_width=True,
+            ):
+                store.delete_user_data(_current_user_id(), delete_account=True)
+                st.session_state.current_user = None
+                _clear_user_session_state()
+                st.rerun()
         return
 
+    st.sidebar.caption(
+        "Using an isolated guest session. Sign in to persist data across sessions."
+    )
     auth_tab = st.sidebar.radio(
         "Auth",
         ["Sign In", "Sign Up"],
@@ -134,6 +195,7 @@ def _render_auth_panel():
         if st.sidebar.button("Sign In", use_container_width=True):
             user = store.verify_user(email, password)
             if user:
+                _clear_user_session_state()
                 st.session_state.current_user = user
                 st.sidebar.success("Signed in")
                 st.rerun()
@@ -142,57 +204,44 @@ def _render_auth_panel():
     else:
         email = st.sidebar.text_input("Email", key="signup_email")
         password = st.sidebar.text_input(
-            "Password", type="password", key="signup_password"
+            "Password (min 8 chars)", type="password", key="signup_password"
         )
         display_name = st.sidebar.text_input("Display Name", key="signup_name")
         if st.sidebar.button("Create Account", use_container_width=True):
+            if not (display_name or "").strip():
+                st.sidebar.error("Display name is required.")
+                return
             try:
                 store.create_user(email, password, display_name=display_name)
                 st.sidebar.success("Account created. You can sign in now.")
+            except ValueError as err:
+                st.sidebar.error(str(err))
             except Exception:
                 st.sidebar.error(
                     "Account could not be created. Email may already exist."
                 )
 
 
-def _extract_json_payload(raw_text):
-    cleaned = raw_text.strip()
-
-    try:
-        parsed = json.loads(cleaned)
-        if isinstance(parsed, dict):
-            return parsed
-    except json.JSONDecodeError:
-        pass
-
-    if "```json" in cleaned:
-        fragment = cleaned.split("```json", 1)[1].split("```", 1)[0].strip()
-        try:
-            parsed = json.loads(fragment)
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            return None
-
-    if "{" in cleaned and "}" in cleaned:
-        fragment = cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]
-        try:
-            parsed = json.loads(fragment)
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            return None
-
-    return None
-
-
-def _render_score_dashboard(parsed_response):
+def _render_score_dashboard(parsed_response, baseline=None):
     overall_score = int(parsed_response.get("overall_score", 0))
     category_scores = parsed_response.get("category_scores", {})
     action_items = parsed_response.get("key_action_items", [])
 
     st.subheader("Resume Score Dashboard")
-    st.metric("Overall ATS Score", f"{overall_score}%")
+    st.caption(
+        "LLM-Estimated Heuristic Alignment Score (paired with deterministic lexical keyword baseline)."
+    )
+
+    if baseline:
+        mcol1, mcol2, mcol3 = st.columns(3)
+        with mcol1:
+            st.metric("LLM Heuristic Score", f"{overall_score}%")
+        with mcol2:
+            st.metric("Deterministic Lexical Baseline", f"{baseline['overall_score']}%")
+        with mcol3:
+            st.metric("JD Keyword Coverage", f"{baseline['keyword_coverage_pct']}%")
+    else:
+        st.metric("LLM Heuristic Score", f"{overall_score}%")
     style_metric_cards()
 
     if len(st.session_state.score_history) >= 2:
@@ -200,7 +249,7 @@ def _render_score_dashboard(parsed_response):
         delta = overall_score - prev_score
         st.caption(f"Score change from previous run: {delta:+d}")
 
-    st.markdown("**Category Breakdown**")
+    st.markdown("**Category Breakdown (LLM Heuristic)**")
     for category_key, label in [
         ("keywords_match", "Keywords Match"),
         ("skills_alignment", "Skills Alignment"),
@@ -210,6 +259,12 @@ def _render_score_dashboard(parsed_response):
         score = int(category_scores.get(category_key, 0))
         st.write(f"{label}: {score}%")
         st.progress(min(max(score, 0), 100) / 100)
+
+    if baseline and baseline.get("missing_keywords"):
+        with st.expander("Deterministic Baseline: Missing JD Keywords"):
+            st.markdown(
+                " ".join(f"`{kw}`" for kw in baseline["missing_keywords"][:15])
+            )
 
     if action_items:
         st.markdown("**Key Action Items**")
@@ -232,7 +287,8 @@ def _render_comparison_panel(comparison):
         metric_col1, metric_col2 = st.columns(2)
         with metric_col1:
             st.metric(
-                "Improvement Score", f"{int(insights.get('improvement_score', 0))}%"
+                "Improvement Score (LLM Estimate)",
+                f"{int(insights.get('improvement_score', 0))}%",
             )
         with metric_col2:
             st.metric(
@@ -246,7 +302,7 @@ def _render_comparison_panel(comparison):
 
         keywords = insights.get("ats_keywords_added", [])
         if keywords:
-            st.markdown("**ATS Keywords Added**")
+            st.markdown("**ATS Keywords Emphasized (Grounded)**")
             st.markdown(" ".join([f"`{keyword}`" for keyword in keywords]))
 
         rewrites = insights.get("rewritten_bullets", [])
@@ -256,6 +312,8 @@ def _render_comparison_panel(comparison):
                 st.markdown(f"**Rewrite {index}**")
                 st.markdown(f"Before: {rewrite.get('before', '')}")
                 st.markdown(f"After: {rewrite.get('after', '')}")
+                if rewrite.get("evidence_snippet"):
+                    st.caption(f"Source Evidence: \"{rewrite['evidence_snippet']}\"")
                 st.caption(f"Why better: {rewrite.get('why_it_is_better', '')}")
                 st.divider()
 
@@ -289,11 +347,11 @@ st.sidebar.header("Quick Usage Guide")
 st.sidebar.markdown(
     """
 1. Paste the job description in the main input area.
-2. Upload your resume PDF.
+2. Upload your resume (PDF or DOCX).
 3. Choose any analysis action to generate insights.
-4. Download optimized resume or cover letter when available.
+4. Download optimized resume, cover letter, or application pack when available.
 
-Tip: Previous outputs are preserved below so you can compare analyses.
+Tip: Previous outputs are preserved in your session so you can compare analyses.
 """
 )
 
@@ -368,7 +426,7 @@ with st.container():
     )
 
     uploaded_file = st.file_uploader(
-        "Upload Your Resume (PDF or DOCX)",
+        "Upload Your Resume (PDF or DOCX, max 10 MB)",
         type=["pdf", "docx"],
         label_visibility="visible",
     )
@@ -402,164 +460,181 @@ with col3:
     submit9 = st.button("Generate Application Pack", use_container_width=True)
 
 
+def _extract_inputs_or_warn():
+    if uploaded_file is None:
+        st.warning("Please upload a resume to proceed!")
+        return None
+    if not jd_input.strip():
+        st.warning("Please enter a job description.")
+        return None
+    try:
+        resume_text, extraction_message = ExtractResumeText(uploaded_file)
+    except DocumentExtractionError as err:
+        st.error(str(err))
+        return None
+    if extraction_message:
+        st.warning(extraction_message)
+    return resume_text
+
+
 # Function to generate the response based on button clicked
-def generate_response(prompt, analysis_name):
-    if uploaded_file is not None:
-        if not jd_input.strip():
-            st.warning("Please enter a job description.")
+def generate_response(prompt, analysis_name, expect_score_json=False):
+    pdf_content = _extract_inputs_or_warn()
+    if pdf_content is None:
+        return
+
+    baseline = compute_deterministic_match(jd_input, pdf_content)
+    st.session_state.baseline_match_result = baseline
+
+    with st.spinner("Analyzing your resume..."):
+        try:
+            response = SendRequest(jd_input, pdf_content, prompt)
+        except GeminiServiceError as err:
+            st.error(str(err))
             return
 
-        with st.spinner("Analyzing your resume..."):
-            # Extract text content from the uploaded resume
-            pdf_content, extraction_message = ExtractResumeText(uploaded_file)
-            if extraction_message:
-                st.warning(extraction_message)
-
-            # Send request to AI model with job description and resume content
-            response = SendRequest(jd_input, pdf_content, prompt)
-
-        parsed_response = _extract_json_payload(response)
-
-        st.session_state.analysis_results.append(
-            {
-                "analysis_name": analysis_name,
-                "raw_response": response,
-                "parsed": parsed_response,
-            }
+    parsed_response = validate_score_payload(response) if expect_score_json else None
+    if expect_score_json and parsed_response is None:
+        st.warning(
+            "The model returned unstructured text instead of valid score JSON. Showing raw output without saving a score row."
         )
 
-        if parsed_response and "overall_score" in parsed_response:
-            st.session_state.score_history.append(
-                {
-                    "analysis_name": analysis_name,
-                    "overall_score": int(parsed_response.get("overall_score", 0)),
-                }
-            )
-            _save_score_to_db(parsed_response, analysis_name, jd_input, pdf_content)
-    else:
-        st.warning("Please upload a resume to proceed!")
+    st.session_state.analysis_results.append(
+        {
+            "analysis_name": analysis_name,
+            "raw_response": response,
+            "parsed": parsed_response,
+            "baseline": baseline,
+        }
+    )
+
+    if parsed_response is not None:
+        st.session_state.score_history.append(
+            {
+                "analysis_name": analysis_name,
+                "overall_score": int(parsed_response.get("overall_score", 0)),
+            }
+        )
+        _save_score_to_db(parsed_response, analysis_name, jd_input, pdf_content)
 
 
 # Function to generate the optimized PDF based on button clicked
 def generate_pdf(prompt):
-    if uploaded_file is not None:
-        if not jd_input.strip():
-            st.warning("Please enter a job description.")
+    pdf_content = _extract_inputs_or_warn()
+    if pdf_content is None:
+        return
+
+    with st.spinner("Generating your document..."):
+        try:
+            optimized_text = SendRequest(jd_input, pdf_content, prompt)
+        except GeminiServiceError as err:
+            st.error(str(err))
             return
 
-        with st.spinner("Generating your document..."):
-            # Extract text content from the uploaded resume
-            pdf_content, extraction_message = ExtractResumeText(uploaded_file)
-            if extraction_message:
-                st.warning(extraction_message)
+        if prompt == PROMPT_OPTIMIZE_RESUME:
+            label = f"optimized_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            store.save_resume_version(
+                label=label,
+                content=optimized_text,
+                source_type="optimized",
+                application_id=_resolve_linked_application_id(),
+                user_id=_current_user_id(),
+            )
+            st.session_state.active_resume_draft = optimized_text
+            st.session_state.active_draft_source = label
 
-            # Send request to AI model for optimization
-            optimized_text = SendRequest(jd_input, pdf_content, prompt)
-
-            if prompt == PROMPT_OPTIMIZE_RESUME:
-                label = f"optimized_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                store.save_resume_version(
-                    label=label,
-                    content=optimized_text,
-                    source_type="optimized",
-                    application_id=_resolve_linked_application_id(),
-                    user_id=_current_user_id(),
-                )
-                st.session_state.active_resume_draft = optimized_text
-                st.session_state.active_draft_source = label
-
-            if prompt == PROMPT_OPTIMIZE_RESUME:
-                comparison_context = (
-                    "Original Resume:\n"
-                    f"{pdf_content}\n\n"
-                    "Optimized Resume:\n"
-                    f"{optimized_text}"
-                )
+            comparison_context = (
+                "Original Resume:\n"
+                f"{pdf_content}\n\n"
+                "Optimized Resume:\n"
+                f"{optimized_text}"
+            )
+            comparison_insights = None
+            try:
                 comparison_raw = SendRequest(
                     jd_input,
                     comparison_context,
                     PROMPT_OPTIMIZED_COMPARISON,
                 )
-                comparison_insights = _extract_json_payload(comparison_raw)
+                comparison_insights = validate_comparison_payload(comparison_raw)
+            except GeminiServiceError as err:
+                st.warning(f"Comparison insights unavailable: {err}")
 
-                st.session_state.optimized_resume_comparisons.append(
-                    {
-                        "before": pdf_content,
-                        "after": optimized_text,
-                        "insights": comparison_insights,
-                    }
-                )
-
-            # Generate the optimized PDF file
-            input_filename = uploaded_file.name.split(".")[
-                0
-            ]  # Get the original filename
-            optimized_filename = CreatePDF(optimized_text, input_filename)
-
-        if optimized_filename:
-            generated_path, generated_name = optimized_filename
-            with open(generated_path, "rb") as file:
-                st.session_state.generated_files.append(
-                    {
-                        "name": generated_name,
-                        "bytes": file.read(),
-                    }
-                )
-            store.save_document_metadata(
-                application_id=_resolve_linked_application_id(),
-                doc_type="optimized_resume"
-                if prompt == PROMPT_OPTIMIZE_RESUME
-                else "cover_letter",
-                filename=generated_name,
-                storage_path=generated_path,
-                user_id=_current_user_id(),
+            st.session_state.optimized_resume_comparisons.append(
+                {
+                    "before": pdf_content,
+                    "after": optimized_text,
+                    "insights": comparison_insights,
+                }
             )
-            os.remove(generated_path)
-        else:
-            st.error("There was an issue generating the optimized resume.")
+
+        input_filename = uploaded_file.name.rsplit(".", 1)[0]
+        generated = create_pdf_bytes(optimized_text, input_filename)
+
+    if generated:
+        pdf_bytes, generated_name = generated
+        st.session_state.generated_files.append(
+            {
+                "name": generated_name,
+                "bytes": pdf_bytes,
+                "mime": "application/pdf",
+            }
+        )
+        store.save_document_metadata(
+            application_id=_resolve_linked_application_id(),
+            doc_type="optimized_resume"
+            if prompt == PROMPT_OPTIMIZE_RESUME
+            else "cover_letter",
+            filename=generated_name,
+            storage_path=None,
+            content_bytes=pdf_bytes,
+            mime_type="application/pdf",
+            user_id=_current_user_id(),
+        )
     else:
-        st.warning("Please upload a resume to proceed!")
+        st.error("There was an issue generating the PDF document.")
 
 
 def generate_autofixer():
-    if uploaded_file is None:
-        st.warning("Please upload a resume to proceed!")
-        return
-    if not jd_input.strip():
-        st.warning("Please enter a job description.")
+    resume_text = _extract_inputs_or_warn()
+    if resume_text is None:
         return
 
     with st.spinner("Generating keyword rewrite suggestions..."):
-        resume_text, extraction_message = ExtractResumeText(uploaded_file)
-        if extraction_message:
-            st.warning(extraction_message)
-        auto_raw = SendRequest(jd_input, resume_text, PROMPT_JD_KEYWORD_AUTOFIXER)
+        try:
+            auto_raw = SendRequest(jd_input, resume_text, PROMPT_JD_KEYWORD_AUTOFIXER)
+        except GeminiServiceError as err:
+            st.error(str(err))
+            return
+
+    parsed = validate_autofixer_payload(auto_raw)
+    if parsed is None:
+        st.error("Could not parse structured keyword suggestions from the model.")
+        return
+
     if not st.session_state.active_resume_draft:
         st.session_state.active_resume_draft = resume_text
         st.session_state.active_draft_source = "uploaded_resume"
-    st.session_state.autofixer_suggestions = _extract_json_payload(auto_raw)
+    st.session_state.autofixer_suggestions = parsed
 
 
 def generate_application_pack():
-    if uploaded_file is None:
-        st.warning("Please upload a resume to proceed!")
-        return
-    if not jd_input.strip():
-        st.warning("Please enter a job description.")
+    resume_text = _extract_inputs_or_warn()
+    if resume_text is None:
         return
 
     with st.spinner("Generating full application pack..."):
-        resume_text, extraction_message = ExtractResumeText(uploaded_file)
-        if extraction_message:
-            st.warning(extraction_message)
-
-        optimized_text = SendRequest(jd_input, resume_text, PROMPT_OPTIMIZE_RESUME)
-        cover_letter_text = SendRequest(
-            jd_input, resume_text, PROMPT_GENERATE_COVER_LETTER
-        )
-        prep_notes_text = SendRequest(
-            jd_input, optimized_text, PROMPT_INTERVIEW_PREP_NOTES
-        )
+        try:
+            optimized_text = SendRequest(jd_input, resume_text, PROMPT_OPTIMIZE_RESUME)
+            cover_letter_text = SendRequest(
+                jd_input, resume_text, PROMPT_GENERATE_COVER_LETTER
+            )
+            prep_notes_text = SendRequest(
+                jd_input, optimized_text, PROMPT_INTERVIEW_PREP_NOTES
+            )
+        except GeminiServiceError as err:
+            st.error(str(err))
+            return
 
         prefix = uploaded_file.name.rsplit(".", 1)[0]
         zip_bytes, zip_name = build_application_pack(
@@ -573,6 +648,7 @@ def generate_application_pack():
             {
                 "name": zip_name,
                 "bytes": zip_bytes,
+                "mime": "application/zip",
             }
         )
         store.save_document_metadata(
@@ -580,6 +656,8 @@ def generate_application_pack():
             doc_type="application_pack",
             filename=zip_name,
             storage_path=None,
+            content_bytes=zip_bytes,
+            mime_type="application/zip",
             user_id=_current_user_id(),
         )
 
@@ -590,11 +668,23 @@ if submit1:
 elif submit2:
     generate_response(PROMPT_SKILLS_GAP_ANALYSIS, "Skills Gap Analysis")
 elif submit3:
-    generate_response(PROMPT_RESUME_PERCENTAGE_MATCH, "Resume Percentage Match")
+    generate_response(
+        PROMPT_RESUME_PERCENTAGE_MATCH,
+        "Resume Percentage Match",
+        expect_score_json=True,
+    )
 elif submit4:
-    generate_response(PROMPT_ATS_COMPATIBILITY_CHECK, "ATS Compatibility Check")
+    generate_response(
+        PROMPT_ATS_COMPATIBILITY_CHECK,
+        "ATS Compatibility Check",
+        expect_score_json=True,
+    )
 elif submit5:
-    generate_response(PROMPT_RESUME_FEEDBACK, "Resume Feedback")
+    generate_response(
+        PROMPT_RESUME_FEEDBACK,
+        "Resume Feedback",
+        expect_score_json=True,
+    )
 elif submit6:
     generate_pdf(PROMPT_OPTIMIZE_RESUME)
 elif submit7:
@@ -608,9 +698,15 @@ if st.session_state.analysis_results:
     st.subheader("Generated Responses")
     latest_response = st.session_state.analysis_results[-1]
     latest_parsed = latest_response.get("parsed")
+    latest_baseline = latest_response.get("baseline")
 
     if latest_parsed:
-        _render_score_dashboard(latest_parsed)
+        _render_score_dashboard(latest_parsed, baseline=latest_baseline)
+    elif latest_baseline:
+        st.caption(
+            f"Deterministic Lexical Baseline: {latest_baseline['overall_score']}% "
+            f"(Keyword Coverage: {latest_baseline['keyword_coverage_pct']}%)"
+        )
 
     st.markdown("**Latest Analysis**")
     st.caption(latest_response["analysis_name"])
@@ -639,23 +735,32 @@ if st.session_state.generated_files:
         "Click Here to Download Generated File",
         latest_file["bytes"],
         file_name=latest_file["name"],
+        mime=latest_file.get("mime", "application/octet-stream"),
     )
 
-    linked_application_id = _resolve_linked_application_id(show_warning=False)
-    if linked_application_id is not None:
-        linked_docs = store.list_documents_scoped(
-            application_id=linked_application_id,
-            user_id=_current_user_id(),
-        )
+linked_application_id = _resolve_linked_application_id(show_warning=False)
+if linked_application_id is not None:
+    linked_docs = store.list_documents_scoped(
+        application_id=linked_application_id,
+        user_id=_current_user_id(),
+    )
+    if linked_docs:
         st.markdown("**Linked Application Documents**")
-        if linked_docs:
-            for doc in linked_docs[:8]:
-                created_at = (doc.get("created_at") or "")[:19]
-                st.caption(
-                    f"{created_at} | {doc.get('doc_type', 'document')} | {doc.get('filename', '')}"
-                )
-        else:
-            st.caption("No linked documents recorded yet for this application.")
+        for doc in linked_docs[:8]:
+            created_at = (doc.get("created_at") or "")[:19]
+            st.caption(
+                f"{created_at} | {doc.get('doc_type', 'document')} | {doc.get('filename', '')}"
+            )
+            if doc.get("has_content"):
+                full_doc = store.get_document(doc["id"], user_id=_current_user_id())
+                if full_doc and full_doc.get("content_bytes"):
+                    st.download_button(
+                        f"Re-download {doc['filename']}",
+                        data=full_doc["content_bytes"],
+                        file_name=doc["filename"],
+                        mime=full_doc.get("mime_type") or "application/octet-stream",
+                        key=f"main_dl_doc_{doc['id']}",
+                    )
 
 if st.session_state.optimized_resume_comparisons:
     latest_comparison = st.session_state.optimized_resume_comparisons[-1]
@@ -664,7 +769,7 @@ if st.session_state.optimized_resume_comparisons:
 if show_autofixer:
     st.subheader("JD Keyword Auto-Fixer")
     st.caption(
-        "Run suggestions here and manage the editable draft in the Active Draft Workspace section."
+        "Missing keywords are surfaced for review; only grounded reframings supported by your source resume should be applied."
     )
 
     suggestions = st.session_state.autofixer_suggestions
@@ -673,7 +778,7 @@ if show_autofixer:
     else:
         missing_keywords = suggestions.get("missing_keywords", [])
         if missing_keywords:
-            st.markdown("**Missing Keywords**")
+            st.markdown("**Missing JD Keywords / Skill Gaps (For User Review)**")
             st.markdown(" ".join([f"`{kw}`" for kw in missing_keywords]))
 
         for section in suggestions.get("section_suggestions", []):
@@ -682,6 +787,10 @@ if show_autofixer:
                     st.markdown(f"**Option {idx}**")
                     st.markdown(f"Before: {rewrite.get('before', '')}")
                     st.markdown(f"After: {rewrite.get('after', '')}")
+                    if rewrite.get("evidence_snippet"):
+                        st.caption(
+                            f"Source Evidence: \"{rewrite['evidence_snippet']}\""
+                        )
                     if st.button(
                         f"Use rewrite {idx} ({section.get('section', 'Section')})",
                         key=f"rewrite_{section.get('section', 's')}_{idx}",
@@ -700,11 +809,13 @@ if show_autofixer:
                                 )
                             )
                             st.success("Rewrite applied to active draft.")
+                            st.rerun()
                         elif after_text:
                             st.session_state.active_resume_draft += f"\n{after_text}"
                             st.success(
                                 "Original bullet not found; rewrite appended to draft."
                             )
+                            st.rerun()
                         else:
                             st.warning("Rewrite content was empty.")
 
@@ -880,6 +991,7 @@ if show_versions:
                     }
                 )
                 st.success("Version restored as active draft.")
+                st.rerun()
 
 if show_pack_builder:
     st.subheader("One-Click Tailored Application Pack")
@@ -891,11 +1003,10 @@ st.subheader("Active Draft Workspace")
 st.caption(f"Current source: {st.session_state.active_draft_source or 'none'}")
 if st.session_state.active_draft_last_saved_at:
     st.caption(f"Last saved as version: {st.session_state.active_draft_last_saved_at}")
-st.session_state.active_resume_draft = st.text_area(
+st.text_area(
     "Editable Active Draft",
-    value=st.session_state.active_resume_draft,
     height=260,
-    key="active_draft_workspace_editor",
+    key="active_resume_draft",
 )
 
 draft_col1, draft_col2 = st.columns(2)
@@ -923,20 +1034,23 @@ with draft_col2:
         if not st.session_state.active_resume_draft.strip():
             st.warning("No active draft available.")
         else:
-            generated = CreatePDF(st.session_state.active_resume_draft, "active_draft")
+            generated = create_pdf_bytes(
+                st.session_state.active_resume_draft, "active_draft"
+            )
             if generated:
-                path, name = generated
-                with open(path, "rb") as file:
-                    data = file.read()
-                st.session_state.generated_files.append({"name": name, "bytes": data})
+                data, name = generated
+                st.session_state.generated_files.append(
+                    {"name": name, "bytes": data, "mime": "application/pdf"}
+                )
                 store.save_document_metadata(
                     application_id=_resolve_linked_application_id(),
                     doc_type="active_draft_pdf",
                     filename=name,
-                    storage_path=path,
+                    storage_path=None,
+                    content_bytes=data,
+                    mime_type="application/pdf",
                     user_id=_current_user_id(),
                 )
-                os.remove(path)
                 st.success("Active draft PDF generated.")
             else:
                 st.error("Could not generate PDF from active draft.")

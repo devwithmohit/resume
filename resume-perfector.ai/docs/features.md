@@ -214,28 +214,20 @@ Reason for this order:
 
 ## 6. Implementation Status (Live)
 
-- Feature A (Job Application Tracker): In Progress
-
-  - Completed: SQLite schema initialization, application CRUD foundation, tracker form and status board UI integration.
-  - Remaining: Link generated documents to applications, follow-up reminder highlighting, event logging.
-
-- Feature B (JD Keyword Gap Auto-Fixer): Not Started
-- Feature C (ATS Score Trend Dashboard): Foundation Ready
-
-  - Completed: score_history table and save API in data layer.
-  - Remaining: persist from UI path and render trend charts.
-
-- Feature D (Resume Versioning and Diff View): Foundation Ready
-
-  - Completed: resume_versions table and version listing API; diff utility service created.
-  - Remaining: UI for saving labels, version compare selector, restore actions.
-
-- Feature E (One-Click Tailored Application Pack): Foundation Ready
-
-  - Completed: zip packaging service scaffold.
-  - Remaining: orchestrated generation flow and download CTA.
-
-- Feature F (Basic User Accounts): Not Started (Optional)
+- Feature A (Job Application Tracker): **Completed**
+  - SQLite schema (`applications`, `documents`, `events`), full CRUD (create, edit, status board, cascading delete), search/status/follow-up filters, follow-up due reminders, and durable artifact re-download.
+- Feature B (JD Keyword Gap Auto-Fixer): **Completed**
+  - Evidence-grounded JSON rewrite suggestions, missing keyword separation, and one-click insertion into the canonical `active_resume_draft` editor.
+- Feature C (ATS Score Trend Dashboard): **Completed**
+  - Persistent `score_history` table, analysis-type and date-range filters, trend chart, and CSV export.
+- Feature D (Resume Versioning and Diff View): **Completed**
+  - Persistent `resume_versions` table, `difflib` unified diff view, and one-click restore into `active_resume_draft`.
+- Feature E (One-Click Tailored Application Pack): **Completed**
+  - Orchestrated generation of optimized resume, cover letter, and interview prep notes packaged as a downloadable ZIP and persisted in `documents`.
+- Feature F (Basic User Accounts & Tenant Isolation): **Completed**
+  - Salted PBKDF2 authentication (`users` table), isolated `guest_<uuid>` session namespaces, session-state clearing on sign-out/switch, JSON data export, and account deletion.
+- AI Reliability & Evaluation: **Completed**
+  - `GeminiServiceError` separation with bounded retries, `services/schemas.py` JSON validation, `services/baseline_scorer.py` deterministic baseline, and `eval/evaluate_scoring.py` offline benchmark.
 
 ---
 

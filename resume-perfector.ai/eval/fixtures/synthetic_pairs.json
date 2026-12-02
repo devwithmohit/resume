@@ -1,0 +1,82 @@
+[
+  {
+    "id": "strong_python_ml",
+    "category": "strong",
+    "expected_min": 65,
+    "expected_max": 100,
+    "expected_target": 82,
+    "expected_missing_keywords": ["kubernetes"],
+    "jd": "We are hiring a Python Machine Learning Engineer to build NLP and LLM pipelines using Python, PyTorch, scikit-learn, FastAPI, Docker, SQL, and Kubernetes. Experience with CI/CD, unit testing with pytest, and REST APIs is required.",
+    "resume": "Python Machine Learning Engineer with 3 years of experience building NLP and LLM pipelines in Python, PyTorch, and scikit-learn. Deployed REST APIs with FastAPI and Docker, managed SQL databases, and maintained CI/CD workflows with pytest unit testing."
+  },
+  {
+    "id": "strong_fullstack_react_node",
+    "category": "strong",
+    "expected_min": 65,
+    "expected_max": 100,
+    "expected_target": 80,
+    "expected_missing_keywords": ["graphql"],
+    "jd": "Full Stack Software Engineer needed with TypeScript, React, Node.js, PostgreSQL, REST APIs, GraphQL, Docker, and Git. Must write automated tests and collaborate in agile sprints.",
+    "resume": "Full Stack Software Engineer skilled in TypeScript, React, Node.js, PostgreSQL, and REST APIs. Containerized services with Docker, used Git for version control, and wrote automated tests in agile sprints."
+  },
+  {
+    "id": "strong_data_analyst",
+    "category": "strong",
+    "expected_min": 60,
+    "expected_max": 100,
+    "expected_target": 78,
+    "expected_missing_keywords": ["snowflake"],
+    "jd": "Data Analyst role requiring SQL, Python, pandas, Tableau, data visualization, A/B testing, Snowflake, and stakeholder reporting.",
+    "resume": "Data Analyst experienced in SQL, Python, pandas, and Tableau. Built data visualization dashboards, ran A/B testing experiments, and delivered stakeholder reporting."
+  },
+  {
+    "id": "partial_backend_to_mlops",
+    "category": "partial",
+    "expected_min": 25,
+    "expected_max": 68,
+    "expected_target": 45,
+    "expected_missing_keywords": ["mlflow", "kubeflow", "pytorch"],
+    "jd": "MLOps Engineer to manage model training pipelines using Python, Docker, Kubernetes, MLflow, Kubeflow, PyTorch, Terraform, and AWS.",
+    "resume": "Backend Engineer with Python, Flask, Docker, PostgreSQL, and AWS EC2 experience. Automated deployments using GitHub Actions and bash scripts."
+  },
+  {
+    "id": "partial_java_to_fullstack",
+    "category": "partial",
+    "expected_min": 25,
+    "expected_max": 68,
+    "expected_target": 42,
+    "expected_missing_keywords": ["react", "typescript"],
+    "jd": "Senior Full Stack Developer with Java, Spring Boot, React, TypeScript, PostgreSQL, Kafka, and Docker.",
+    "resume": "Java Backend Developer proficient in Java, Spring Boot, MySQL, PostgreSQL, and Docker microservices."
+  },
+  {
+    "id": "partial_junior_genai",
+    "category": "partial",
+    "expected_min": 25,
+    "expected_max": 68,
+    "expected_target": 48,
+    "expected_missing_keywords": ["rag", "langgraph", "redis"],
+    "jd": "GenAI Engineer to build RAG systems, agentic workflows with LangGraph, Python, FastAPI, LLM APIs, pytest, SQLite, and Redis.",
+    "resume": "Junior Python Developer who built Streamlit apps with Gemini LLM APIs, SQLite, pytest, and FastAPI endpoints."
+  },
+  {
+    "id": "weak_frontend_to_devops",
+    "category": "weak",
+    "expected_min": 0,
+    "expected_max": 35,
+    "expected_target": 12,
+    "expected_missing_keywords": ["terraform", "ansible", "kubernetes"],
+    "jd": "Site Reliability Engineer requiring Terraform, Ansible, Kubernetes, Prometheus, Grafana, Linux kernel tuning, and BGP networking.",
+    "resume": "UI/UX Designer and Frontend Intern experienced in Figma, CSS, HTML5, Tailwind, and accessible typography."
+  },
+  {
+    "id": "weak_sales_to_embedded_c",
+    "category": "weak",
+    "expected_min": 0,
+    "expected_max": 30,
+    "expected_target": 8,
+    "expected_missing_keywords": ["rtos", "firmware", "embedded"],
+    "jd": "Embedded Firmware Engineer for bare-metal C, RTOS, SPI, I2C, CAN bus, oscilloscope debugging, and ARM Cortex-M microcontrollers.",
+    "resume": "Account Executive specializing in B2B SaaS sales, Salesforce CRM, cold outreach, pipeline forecasting, and contract negotiation."
+  }
+]

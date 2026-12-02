@@ -1,132 +1,97 @@
-   # ResumePerfector.ai
+# ResumePerfector.ai
 
-   ## About The Project
+**ResumePerfector.ai** is a Streamlit-based LLM application that evaluates a candidate's resume (PDF or DOCX) against a target job description (JD), pairs **deterministic lexical/TF-cosine keyword scoring** with **Google Gemini (`google-genai`) heuristic analysis**, generates grounded resume rewrites and cover letters, and tracks applications, score history, and resume versions in local SQLite.
 
-   **ResumePerfector.ai** is an GENAI-powered platform designed to optimize resumes for applicant tracking systems (ATS). By leveraging the **Google Gemini LLM Model**, the system enhances the likelihood of your resume passing through ATS filters and matching specific job descriptions. 
+![ResumePerfector](ResumePerfector.png)
 
-   ### 𝗙𝗲𝗮𝘁𝘂𝗿𝗲𝘀:
-   - 💡 𝗝𝗼𝗯 𝗗𝗲𝘀𝗰𝗿𝗶𝗽𝘁𝗶𝗼𝗻 𝗜𝗻𝘀𝗶𝗴𝗵𝘁𝘀: Tailor your resume to match the job description perfectly!
-   - 🤖 𝗔𝗧𝗦 𝗖𝗼𝗺𝗽𝗮𝘁𝗶𝗯𝗶𝗹𝗶𝘁𝘆 𝗖𝗵𝗲𝗰𝗸: Ensure your resume passes ATS filters with ease!
-   - 📊 𝗦𝗸𝗶𝗹𝗹𝘀 𝗚𝗮𝗽 𝗔𝗻𝗮𝗹𝘆𝘀𝗶𝘀: Identify missing skills compared to the job requirements.
-   - ✅ 𝗥𝗲𝘀𝘂𝗺𝗲 𝗙𝗲𝗲𝗱𝗯𝗮𝗰𝗸: Get actionable tips for improvement.
-   - 🎯 𝗥𝗲𝘀𝘂𝗺𝗲 𝗠𝗮𝘁𝗰𝗵 %: See how closely your resume fits the JD.
-   - 📄 𝗔𝘂𝘁𝗼𝗺𝗮𝘁𝗲𝗱 𝗖𝗼𝘃𝗲𝗿 𝗟𝗲𝘁𝘁𝗲𝗿𝘀: Generate a personalized cover letter instantly.
-   - ⚡ 𝗚𝗲𝗻𝗲𝗿𝗮𝘁𝗲 𝗢𝗽𝘁𝗶𝗺𝗶𝘇𝗲𝗱 𝗥𝗲𝘀𝘂𝗺𝗲: Craft an optimized resume that stands out!
+## Features
 
-   ## Screenshot
+- **Dual Scoring (Deterministic + LLM Heuristic)**: Displays an objective lexical keyword coverage & TF-cosine baseline (`services/baseline_scorer.py`) alongside LLM-estimated heuristic alignment scores.
+- **Job Description Insights & Skills Gap Analysis**: Identifies key role requirements and surfaces missing skills without inventing unverified qualifications.
+- **Grounded Resume Optimization & Keyword Auto-Fixer**: Requires source-resume evidence snippets for rewritten bullets and separates grounded reframings from missing JD keywords.
+- **Cover Letter & One-Click Application Pack**: Generates tailored cover letters, interview prep notes, and downloadable PDFs/ZIP packs.
+- **Resume Versioning & Diff**: Stores snapshots in SQLite, computes unified diffs (`difflib`), and supports one-click restore into the active draft editor.
+- **Job Application Tracker**: Full CRUD (create, edit, status board, delete with cascade), follow-up reminders/filters, event logs, and durable artifact re-download.
+- **Multi-Tenant Security & Data Portability**: Salted PBKDF2 password hashing (`pbkdf2_sha256`, 260,000 iterations), strict per-user and per-guest-session isolation, session-state clearing on sign-out, and JSON/CSV export or account deletion.
 
-   ![ResumePerfector](ResumePerfector.png)
+## Architecture
 
-   ## Demo
+- `app.py`: Streamlit UI, session/auth orchestration, and dual scoring dashboard.
+- `utils.py`: `google-genai` client with typed `GeminiServiceError`, bounded retries, `ttl=3600` caching, PDF/DOCX extraction (paragraphs + tables), OCR fallback (`pdf2image` + `pytesseract`), resource bounds (10 MB, 15 PDF pages, 5 OCR pages), and `fpdf2` PDF generation.
+- `prompts.py`: Grounded prompt templates with anti-hallucination rules and JSON output contracts.
+- `services/schemas.py`: Strict JSON payload extraction and `[0, 100]` score clamping/validation.
+- `services/baseline_scorer.py`: Deterministic lexical/TF-cosine baseline scorer.
+- `services/application_pack.py` & `services/versioning.py`: In-memory ZIP builder and unified diff helper.
+- `data/store.py`: SQLite persistence (`users`, `applications`, `documents`, `events`, `score_history`, `resume_versions`) with `PRAGMA foreign_keys = ON` and mandatory `user_id` scoping.
+- `views/tracker.py`: Kanban-style application tracker UI with edit/delete/filter/artifact download.
+- `eval/`: Synthetic benchmark dataset (`eval/fixtures/synthetic_pairs.json`) and CLI evaluation harness (`eval/evaluate_scoring.py`).
 
-   You can view the demo [here](https://vimeo.com/1042704420)
+## Local Setup (Virtual Environment)
 
-   ## Social Media Post
+1. **Clone the repository** and navigate to the repository root:
+   ```bash
+   git clone https://github.com/shubhamprajapati7748/resume-perfector.ai
+   cd resume-ai
+   ```
 
-   You can check out more about this project on [LinkedIn Post](https://www.linkedin.com/posts/shubhamprajapati7748_ai-resumeoptimization-jobsearch-activity-7279023942827233280-z1rR/)
+2. **Create and activate a Python 3.11+ virtual environment**:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+   *(Or using `uv`: `uv venv .venv && uv pip install --python .venv/bin/python -r resume-perfector.ai/requirements-dev.txt`)*
 
-   ## Key Technologies:
+3. **Install dependencies**:
+   ```bash
+   pip install -r resume-perfector.ai/requirements-dev.txt
+   ```
 
-   - **Google Gemini LLM Model**: Advanced AI for analyzing resumes and job descriptions.
-   - **pdf2image**: Converts PDF resumes into image formats for preprocessing.
-   - **fpdf**: Generates PDF documents programmatically for enhanced resume creation.
-   - **PyPDF2**: Extracts, merges, and manipulates PDF content efficiently.
+4. **Configure environment variables**:
+   Copy `resume-perfector.ai/.env.example` to `resume-perfector.ai/.env` and set your Gemini API key:
+   ```env
+   GOOGLE_API_KEY=your_actual_api_key
+   GEMINI_MODEL=models/gemini-2.5-flash
+   ```
 
-   ## Use Cases:
+5. **Run the Streamlit app**:
+   ```bash
+   streamlit run resume-perfector.ai/app.py
+   ```
+   Open `http://localhost:8501` in your browser.
 
-   - **Resume Optimization**: Tailors resumes to pass Applicant Tracking System (ATS) filters.
-   - **Job Description Analysis**: Analyzes job postings to provide actionable feedback for resume refinement.
-   - **PDF Manipulation**: Simplifies resume uploads and adjustments by enabling seamless PDF processing.
+## Testing & Offline Evaluation
 
-   ## Why Choose ResumePerfector.ai?
+Run the offline unit test suite (all Gemini calls are mocked):
+```bash
+.venv/bin/pytest -v resume-perfector.ai/tests
+```
 
-   - **Personalized Feedback**: Provides insights to close skill gaps and align with job requirements.
-   - **ATS Compatibility**: Formats and structures resumes to meet ATS standards, improving selection odds.
-   - **AI-Powered Efficiency**: Uses advanced AI models and tools for precise, automated resume enhancement.
+Run the deterministic scoring evaluation benchmark:
+```bash
+PYTHONPATH=resume-perfector.ai .venv/bin/python -m eval.evaluate_scoring
+```
 
-   ## Table of Contents
+## Deploying to Streamlit Community Cloud (Free Tier)
 
-   - [Prerequisites](#prerequisites)
-   - [Getting Started](#getting-started)
-   - [Contributing](#contributing)
-   - [License](#license)
-   - [Contact](#contact)
-   - [Acknowledgements](#acknowledgements)
+1. Push the repository to GitHub (ensure `.env` and `*.db` are **not** committed).
+2. In Streamlit Community Cloud, create a new app pointing to `resume-perfector.ai/app.py`.
+3. `resume-perfector.ai/packages.txt` automatically installs `tesseract-ocr` and `poppler-utils` for scanned PDF OCR.
+4. In **App Settings -> Secrets**, add:
+   ```toml
+   GOOGLE_API_KEY = "your_actual_api_key"
+   GEMINI_MODEL = "models/gemini-2.5-flash"
+   ```
 
+## Honest Limitations & Privacy
 
-   ### Prerequisites
+- **LLM Heuristic Scores**: AI match and ATS scores are LLM-estimated alignment heuristics, not official vendor ATS scores.
+- **External API Data Transmission**: Uploaded resume text and job descriptions are sent to Google's Gemini API for processing.
+- **Ephemeral Free-Tier Storage**: On Streamlit Community Cloud, local SQLite storage resets on container restarts. Use the in-app **Export My Data (JSON)**, **Score History CSV**, and **Download** buttons regularly.
 
-   Before getting started, make sure you have the following:
+## License
 
-   - **GOOGLE GEMINI API Key**: You’ll need an API key for interaction with the Google Gemini LLM.
+Distributed under the GNU General Public License v3.0. See [`LICENSE`](LICENSE) for more information.
 
-   ### Getting Started
+## Contact
 
-   To get started with this project locally, you’ll need Python 3.10+ installed on your machine along with the necessary Python packages. You can either clone the repository and install dependencies manually or use Docker for an isolated environment.
-
-   ## Installation Steps
-
-   1. **Clone the repository**:
-      - Open your terminal or command prompt.
-      - Navigate to the directory where you want to install the project.
-      - Run the following command to clone the GitHub repository:
-      ```bash
-      git clone https://github.com/shubhamprajapati7748/resume-perfector.ai
-      ```
-
-   2. **Create a Virtual Environment (Optional)**:
-      - It's recommended to use a virtual environment to manage dependencies. Run the following command:
-      ```bash
-      conda create -p <Environment_Name> python==<python version> -y
-      ```
-
-   3. **Activate the Virtual Environment (Optional)**:
-      - Activate the virtual environment based on your operating system:
-      ```bash
-      conda activate <Environment_Name>/
-      ```
-
-   4. **Install Dependencies**:
-      - Navigate to the project directory:
-      ```bash
-      cd [project_directory]
-      ```
-      - Run the following command to install project dependencies:
-      ```bash
-      pip install -r requirements.txt
-      ```
-
-   5. **Create `.env` file and add your API keys**:
-      - Create a `.env` file in the root directory and add your Google Gemini API key for LLM interaction.
-
-   6. **Run the Project**:
-      - To start the application, run the following command:
-      ```bash
-      streamlit run app.py
-      ```
-
-   7. **Access the Project**:
-      - Visit `http://localhost:8501` in your browser to use the app.
-
-
-   ## Contributing
-
-   Contributions to the Google Gemini-Pro Chat Application are welcome! If you have suggestions, enhancements, or bug fixes, please follow the steps below:
-
-   1. Fork the project.
-   2. Create your feature branch (`git checkout -b feature/YourFeature`).
-   3. Commit your changes (`git commit -m 'Add some feature'`).
-   4. Push to the branch (`git push origin feature/YourFeature`).
-   5. Open a pull request.
-
-   ## License
-
-   Distributed under the MIT License. See `LICENSE.txt` for more information.
-
-   ## Contact
-
-   - Shubham Prajapati - [shubhamprajapati7748@gmail.com](mailto:shubhamprajapati7748@gmail.com)
-
-   ## Acknowledgements
-
-   - **Google Gemini** for providing LLM to process the user requests and generate the response in this project.
+- Shubham Prajapati - [shubhamprajapati7748@gmail.com](mailto:shubhamprajapati7748@gmail.com)

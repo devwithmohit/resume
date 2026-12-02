@@ -87,22 +87,14 @@
 
 ---
 
-## 3. Data Models
+## 3. Data Models & Persistence
 
-This application has **no database and no persistent data models**. All data flows through in-memory during a single session:
+ResumePerfector.ai uses **local SQLite (`data/store.py`)** with `PRAGMA foreign_keys = ON` and 6 tables (`users`, `applications`, `documents`, `events`, `score_history`, `resume_versions`).
 
-```
-Data Flow:
-  1. User pastes JD text            → stored in Streamlit widget state (`jd_input`)
-  2. User uploads PDF/DOCX          → stored in Streamlit widget state (`uploaded_file`)
-  3. Resume text extracted          → in-memory string (`pdf_content`) via direct parse or OCR fallback
-  4. Combined prompt assembled      → in-memory string (JD + resume + task prompt)
-  5. Gemini API response            → raw text (often structured JSON for prompts 3-5)
-  6. Parsed dashboard data          → in-memory dict + `st.session_state.score_history`
-  7. [For PDF gen] Output PDF       → temporary file read into memory for download, then removed
-```
-
-**No user data is persisted between sessions.** Session-level analysis and score state persist only for the active Streamlit session.
+- **Tenant Isolation**: Every read, update, and delete requires a non-empty `user_id` (authenticated user ID or isolated `guest_<uuid>` session namespace).
+- **Password Security**: Salted `pbkdf2_sha256` (260,000 iterations) via `hashlib.pbkdf2_hmac`; `password_hash` is never returned to session state.
+- **Artifact Persistence**: Generated PDFs and ZIP application packs are stored as `BLOB` bytes in `documents.content_bytes` (no stale `/tmp/...` paths) for durable ownership-checked re-download.
+- **Validation & Baseline**: `services/schemas.py` validates and clamps LLM JSON payloads (`[0, 100]`); `services/baseline_scorer.py` computes a deterministic lexical/TF-cosine baseline alongside LLM heuristic scores.
 
 ---
 

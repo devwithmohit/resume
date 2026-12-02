@@ -1,28 +1,28 @@
 # Prompt - Job Description Insights
 PROMPT_JD_INSIGHTS = """
-You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Enginer, GEN-AI Engineer, Full Stack Web Development and Java development.
+You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development and Java development.
 
 Your task is to evaluate the provided resume against the job description. Provide a professional evaluation of the key responsibilities, required skills, qualifications, and experience for this role.
 
-Highlight any essential keywords or competencies that are crucial for applicants to emphasize in their resume.
+Highlight any essential keywords or competencies that are crucial for applicants to emphasize in their resume, clearly distinguishing between skills already evidenced in the resume and missing keywords/gaps.
 """
 
 
 # Prompt - Skills Gap Analysis
 PROMPT_SKILLS_GAP_ANALYSIS = """
-You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Enginer, GEN-AI Engineer, Full Stack Web Development and Java development.
+You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development and Java development.
 
 Your task is to analyze the following resume in comparison to the job description. Identify any skills or experiences that are missing or need further development to align with the role.
 
-Provide actionable insights on how the candidate can bridge these gaps to increase their chances of securing the position.
+Provide actionable insights on how the candidate can bridge these gaps to increase their chances of securing the position. Do not assume or invent skills that are not stated in the resume.
 """
 
 
 # Prompt - Resume Percentage Match
 PROMPT_RESUME_PERCENTAGE_MATCH = """
-You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Enginer, GEN-AI Engineer, Full Stack Web Development and Java development.
+You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development and Java development.
 
-Evaluate the following resume against the job description. Provide a percentage match, considering factors like skills, experience, and relevant keywords.
+Evaluate the following resume against the job description. Provide a heuristic percentage match estimate, considering factors like skills, experience, and relevant keywords.
 
 Return only valid JSON with this structure:
 {
@@ -47,7 +47,7 @@ Rules:
 
 # Prompt - ATS Compatibility Check
 PROMPT_ATS_COMPATIBILITY_CHECK = """
-You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Enginer, GEN-AI Engineer, Full Stack Web Development and Java development.
+You are an experienced Technical Human Resource Manager specializing in domains like Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development and Java development.
 
 Evaluate the following resume for ATS compatibility against the provided job description. Highlight any formatting issues, missing keywords, or content that may hinder the resume’s chances of passing through ATS filters.
 
@@ -76,7 +76,7 @@ Rules:
 
 # Prompt - Resume Feedback
 PROMPT_RESUME_FEEDBACK = """
-You are a skilled ATS (Applicant Tracking System) expert specializing in domains like Data Science, LLM Enginer, GEN-AI Engineer, Full Stack Web Development and Java development.
+You are a skilled ATS (Applicant Tracking System) expert specializing in domains like Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development and Java development.
 
 Review the following resume and provide professional feedback on its strengths and weaknesses. Evaluate its clarity, structure, and overall alignment with the job description.
 
@@ -103,31 +103,29 @@ Rules:
 """
 
 
-# Prompt - Optimize Resume
+# Prompt - Optimize Resume (Grounded & Anti-Hallucination)
 PROMPT_OPTIMIZE_RESUME = """
-Analyze my current resume and job description and rewrite it to make it more compelling for the provided job description.
+Analyze my current resume and job description and rewrite the resume to make it clearer, stronger, and better aligned with the target role.
 
-Focus on the following:
-- Rewriting the job responsibilities with strong action verbs that highlight my skills and experience in above domains
-- Quantifying achievements wherever applicable (e.g., improved system performance by X%, reduced development time by Y%).
-- Including domain-specific keywords (e.g., for Data Science: machine learning, predictive modeling, big data; for Full Stack Development: JavaScript, Node.js, REST APIs, React).
-- Tailoring the content to reflect leadership, innovation, and problem-solving in projects related to the domain inferred from the job description.
-- Ensuring the resume is ATS-friendly by using relevant technical terms, keywords, and a clear, concise format.
-- Removing any generic language or unnecessary details that don’t contribute to the role’s requirements.
-- Do not include any introductory or concluding sentences like 'Here is your Optimized Resume.' Only provide the revised resume content.
+Strict Grounding & Anti-Hallucination Rules:
+- ONLY use employers, job titles, dates, degrees, certifications, projects, tools, and numeric metrics that are explicitly present in the uploaded source resume.
+- NEVER invent, fabricate, or extrapolate employers, titles, degrees, certifications, tools, or unverified percentages/metrics.
+- Every rewritten bullet must be a Grounded Reframing supported by evidence in the source resume.
+- If important JD skills or keywords are NOT present in the source resume, do NOT insert them into experience bullets or skills lists; instead, list them at the very end under a short section titled "## Missing JD Keywords / Skill Gaps (For User Review)".
+- Use strong action verbs, clear ATS-friendly structure, and concise formatting.
+- Do not include any introductory or concluding conversational sentences like 'Here is your Optimized Resume.' Only provide the revised resume content (plus the optional Missing JD Keywords section at the end if gaps exist).
 """
 
 
 PROMPT_GENERATE_COVER_LETTER = """
-Generate a professional cover letter for the role based on the provided job description and my resume. The domain (e.g., Data Science, LLM Engineer, GEN-AI Engineer, Full Stack Web Development, Java Development) and company name should be extracted directly from the job description.
+Generate a professional cover letter for the role based on the provided job description and my resume. The domain and company name should be extracted directly from the job description.
 
-Focus on the following:
-- Tailoring the letter to highlight my most relevant skills and achievements related to the job description (e.g., machine learning expertise for a Data Scientist role, leadership in full-stack development for a Full Stack Web Developer role).
-- Emphasizing my passion for the domain and my enthusiasm for contributing to the target company goals and growth using the company context from the job description.
-- Demonstrating how my experience aligns with the company mission and real challenges mentioned or implied in the job description.
-- Using professional language that showcases my personality and professionalism while maintaining a friendly yet formal tone.
-- Ensuring the letter is concise, well-structured, and compelling, without redundancy.
-- Do not include introductory or concluding sentences like 'Here is your cover letter.' Only provide the body of the cover letter.
+Strict Grounding Rules:
+- Only reference skills, projects, employers, and achievements that are explicitly present in the provided resume.
+- Do not invent metrics, experiences, or qualifications not found in the resume.
+- Emphasize enthusiasm for the role and how existing, verified experience aligns with the job description.
+- Keep the letter concise, well-structured, and formal yet personable.
+- Do not include introductory or concluding conversational sentences like 'Here is your cover letter.' Only provide the body of the cover letter.
 """
 
 
@@ -149,6 +147,7 @@ Return only valid JSON with this exact structure:
 		{
 			"before": "original bullet",
 			"after": "rewritten bullet",
+			"evidence_snippet": "exact supporting quote from the original resume",
 			"why_it_is_better": "brief reason"
 		}
 	],
@@ -158,8 +157,9 @@ Return only valid JSON with this exact structure:
 Rules:
 - `improvement_score` and `ats_keyword_coverage_delta` must be integers from 0 to 100.
 - `high_impact_changes` must contain exactly 3 items.
-- `ats_keywords_added` should contain up to 8 concise keywords.
-- `rewritten_bullets` should contain up to 5 examples.
+- `ats_keywords_added` should contain up to 8 concise keywords that are grounded in the source resume.
+- `rewritten_bullets` should contain up to 5 examples, each with an `evidence_snippet` quoting the original resume.
+- `remaining_gaps` should list JD requirements not found in the original resume.
 - Do not include any text outside JSON.
 """
 
@@ -167,7 +167,9 @@ Rules:
 PROMPT_JD_KEYWORD_AUTOFIXER = """
 You are an ATS optimization specialist.
 
-Given the job description and resume content, identify missing keywords and propose rewrite options.
+Given the job description and resume content, separate:
+1. Missing JD keywords / skill gaps not found in the resume (for user review, NOT auto-inserted).
+2. Grounded rewrite options for existing resume bullets that reframe verified experience using JD terminology without fabricating skills or metrics.
 
 Return only valid JSON with this structure:
 {
@@ -177,8 +179,9 @@ Return only valid JSON with this structure:
 			"section": "Experience",
 			"rewrite_options": [
 				{
-					"before": "current bullet",
-					"after": "rewritten bullet with keywords"
+					"before": "current bullet from resume",
+					"after": "grounded rewritten bullet",
+					"evidence_snippet": "exact supporting quote from the source resume"
 				}
 			]
 		}
@@ -187,9 +190,10 @@ Return only valid JSON with this structure:
 }
 
 Rules:
-- Return up to 10 missing keywords.
+- Return up to 10 missing keywords not present in the resume.
 - Include 1-3 sections in section_suggestions.
 - Include 2-5 rewrite options per section.
+- Every rewrite option MUST cite an exact `evidence_snippet` from the source resume and MUST NOT invent tools, employers, or unverified numeric metrics.
 - Do not include any text outside JSON.
 """
 
@@ -200,7 +204,7 @@ Create concise interview preparation notes based on the provided job description
 Output in markdown with these sections:
 - Role Summary
 - Likely Interview Questions (8 bullets)
-- Suggested STAR Stories (3 bullets)
+- Suggested STAR Stories (3 bullets grounded in the resume)
 - Technical Revision Checklist (8 bullets)
 - 5 Questions to Ask the Interviewer
 
